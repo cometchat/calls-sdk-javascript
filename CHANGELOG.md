@@ -4,6 +4,37 @@ All notable changes to the CometChat Calls SDK for JavaScript are documented her
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Released versions are published to npm as [`@cometchat/calls-sdk-javascript`](https://www.npmjs.com/package/@cometchat/calls-sdk-javascript).
 
+## 5.2.0 — 2026-12-16
+
+### Added
+
+- **Switch a voice call to video.** In a one-to-one voice call (`isPeerCall: true`, `sessionType: 'VOICE'`), set `hideSwitchToVideoCallButton: false` to show a camera button that asks the other participant to turn on video. When they accept, the call becomes a video call for both. The button shows only when the other participant's SDK supports the switch.
+  - `switchToVideoVersion` picks the flow. `'v2'` (the default) adds a confirm step with a camera preview, a 30-second timeout and a notice with the outcome. `'v1'` sends the request in one tap and shows a plain Accept or Reject prompt, as in v4. The two versions work with each other and with v4. Sessions started with the v4 `CallSettings` use `'v1'`.
+  - `CometChatCalls.requestSwitchToVideo()` starts the switch from the app's own button. Pass `{ skipConfirmation: true }` to send the request without the confirm step.
+  - The `onCallSwitchedToVideo` event fires once when the call becomes a video call.
+  - The deprecated `switchToVideoCall()` now calls `requestSwitchToVideo()`, and the v4 `showSwitchToVideoCallButton(...)` setting works again.
+- **`spotlightTilePosition` session setting.** Sets the corner where the spotlight layout's small tile starts: `'TOP_LEFT'`, `'TOP_RIGHT'`, `'BOTTOM_LEFT'` or `'BOTTOM_RIGHT'` (the default).
+- **`hideParticipantLabel` session setting.** Hides the name label on video tiles. The v4 `MainVideoContainerSetting.setNameLabelParams(...)` visibility now maps to it.
+- **Right-to-left layouts.** When the call container inherits `dir="rtl"`, the call screen mirrors: the tile grid, participant panel, sidebar pagination, toasts and menus. Participant names and the call title keep their own text direction.
+
+### Changed
+
+- A remote camera that stops sending frames on a healthy connection now shows a neutral "Video paused" instead of blaming the other participant's connection.
+- When a screen share is on stage, only the shared screen is requested at stage quality, not the sharer's camera as well.
+- `getParticipants()` and `onParticipantListChanged` include remote participants whose `uid` is not known yet, with `uid` left `undefined`. A participant on an older SDK never sends a `uid`; previously such a participant was left out, and a caller ringing them stayed on "Ringing".
+- The bundled WebRTC library is updated. It fixes remote audio or video that did not play after a call moved between the peer-to-peer link and the media server, and video interruptions reported when the video was still playing.
+
+### Fixed
+
+- Selecting a microphone while muted now takes effect when the user unmutes. Previously the call kept sending the old microphone.
+- The previous camera and microphone are released after `setVideoInputDevice()` / `setAudioInputDevice()`, so the camera light and microphone no longer stay in use.
+- Two camera switches in a row no longer make the SDK reopen cameras in a loop.
+- With a virtual background on, switching cameras no longer sends the camera to other participants without the background.
+- A voice call starts with its camera off, and a camera the user turned off stays off after a reconnect.
+- Leaving during a reconnect ends the session and fires `onSessionLeft` and `onConnectionClosed`. Ending a one-to-one call no longer logs `Error leaving conference: timeout`.
+- Remote audio elements no longer pile up when a call moves between the peer-to-peer link and the media server.
+- An error thrown by an app's event listener no longer stops the SDK's own handling of that event.
+
 ## 5.1.1 — 2026-11-25
 
 ### Added

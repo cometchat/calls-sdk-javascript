@@ -1,7 +1,7 @@
 {
   "name": "@cometchat/calls-sdk-javascript",
   "private": false,
-  "version": "5.1.1",
+  "version": "5.2.0",
   "type": "module",
   "main": "dist/index.umd.js",
   "module": "dist/index.es.js",
@@ -19,15 +19,16 @@
     "build:recorder": "VITE_APP=recorder npm run build && rm -rf dist/.well-known",
     "build:lib": "npm run build:vb-worker && tsc -b ./tsconfig.build.json && vite --config=vite.config.js.ts build",
     "build:vb-worker": "vite --config=vite.config.worker.ts build",
+    "check:rtl": "node scripts/rtl/logical-css.mjs",
     "ensure:vb-worker": "node scripts/ensure-vb-worker.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "tsc": "tsc -b ./tsconfig.app.json ./tsconfig.worker.json",
     "test": "npx vitest --run",
-    "test:e2e": "npx playwright test --ui e2e/visual/tile-mode-responsive.spec.ts"
+    "test:e2e": "npx playwright test --ui"
   },
   "dependencies": {
-    "valibot": "^1.1.0"
+    "valibot": "^1.4.2"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",
@@ -60,7 +61,7 @@
     "react-window": "^1.8.11",
     "typescript": "~5.8.3",
     "typescript-eslint": "^8.73.0",
-    "vite": "^6.3.5",
+    "vite": "^6.4.6",
     "vite-plugin-dts": "^5.1.2",
     "vite-plugin-lib-inject-css": "^2.2.2",
     "zustand": "^5.0.4"

@@ -825,6 +825,7 @@ declare class CallSettings {
     private ShowSwitchToVideoCallButton;
     private VirtualBackground;
     private ShowVirtualBackgroundSetting;
+    private MainVideoContainerSetting;
     constructor(builder?: CallSettingsBuilder);
     getCallListener(): OngoingCallListener;
     isRecordingButtonEnabled(): boolean;
@@ -844,6 +845,7 @@ declare class CallSettings {
     isAudioToVideoButtonEnabled(): boolean;
     getVirtualBackground(): VirtualBackground;
     isVirtualBackgroundSettingEnabled(): boolean;
+    getMainVideoContainerSetting(): MainVideoContainerSetting;
 }
 
 declare class CallSettingsBuilder {
@@ -864,6 +866,7 @@ declare class CallSettingsBuilder {
     /** @private */ ShowSwitchToVideoCallButton: boolean;
     /** @private */ virtualBackground: VirtualBackground;
     /** @private */ ShowVirtualBackgroundSetting: boolean;
+    /** @private */ MainVideoContainerSetting: MainVideoContainerSetting;
     /** @private */ callListener: OngoingCallListener;
     /**
      *
@@ -1006,14 +1009,17 @@ declare class CallSettingsBuilder {
     startRecordingOnCallStart(startRecordingOnCallStart: boolean): this;
     /**
      *
-     * @param {boolean} _showAudioToVideoSwitchButton
+     * @param {boolean} showAudioToVideoSwitchButton
      * This method shows/hides the switch to video call button.
-     * If set to true it will display the switch to video call button.
+     * If set to true, the camera button of a voice peer call asks the other
+     * person to switch the call to video.
      * If set to false it will hide the switch to video call button.
-     * Default value is true.
+     * Default value is false.
+     * @deprecated Set the `hideSwitchToVideoCallButton` session setting to
+     * `false` with `CometChatCalls.joinSession`.
      * @returns
      */
-    showSwitchToVideoCallButton(_showAudioToVideoSwitchButton: boolean): this;
+    showSwitchToVideoCallButton(showAudioToVideoSwitchButton: boolean): this;
     /**
      *
      * @param {VirtualBackground} virtualBackground
@@ -1026,10 +1032,13 @@ declare class CallSettingsBuilder {
      *
      * @param {MainVideoContainerSetting} mainVideoContainerSetting
      * This method can be used to customize the main video container.
-     * @deprecated This method is deprecated and not supported.
+     * Only the name label visibility (`setNameLabelParams`) is still honoured;
+     * the other container options have no effect.
+     * @deprecated Use the `hideParticipantLabel` session setting with
+     * `CometChatCalls.joinSession` instead.
      * @returns
      */
-    setMainVideoContainerSetting(_mainVideoContainerSetting: MainVideoContainerSetting): this;
+    setMainVideoContainerSetting(mainVideoContainerSetting: MainVideoContainerSetting): this;
     /**
      *
      * @param {boolean} showVirtualBackgroundSetting
@@ -1545,6 +1554,37 @@ declare interface CometChatSettings {
  */
 declare type ConfigStateBoth = {
     /**
+     * Lets either person in a voice (`sessionType: 'VOICE'`) peer call
+     * (`isPeerCall: true`) ask the other to turn on video. When the other
+     * person accepts, the call becomes a video call for both of them. The
+     * button shows only when the peer supports the switch too: a v5 peer needs
+     * this setting set to `false`, and a v4 peer is supported. Ignored in every
+     * other call.
+     *
+     * Accepting opens the camera, so the app needs camera permission. An iOS
+     * app also needs `NSCameraUsageDescription` in its `Info.plist`, or iOS ends
+     * the app when the camera opens.
+     *
+     * @default true
+     */
+    hideSwitchToVideoCallButton: boolean;
+    /**
+     * How the switch to video runs when `hideSwitchToVideoCallButton` is
+     * `false`:
+     * - `'v2'` — the requester confirms with a camera preview, the receiver
+     *   answers in a sheet with a preview, a request times out after 30
+     *   seconds, and both people see a notice with the outcome.
+     * - `'v1'` — like the v4 SDK. The request goes at once, with no confirm
+     *   step and no camera preview. It waits for an answer with no timeout,
+     *   and neither person sees an outcome notice.
+     *
+     * Both versions use the same messages, so either one works with the other
+     * and with a v4 peer.
+     *
+     * @default 'v2'
+     */
+    switchToVideoVersion: SwitchToVideoVersion;
+    /**
      * Whether the call starts as an audio-only (`'VOICE'`) call or a video
      * (`'VIDEO'`) call. In a voice call no camera is acquired and no video
      * tiles are shown.
@@ -1562,6 +1602,15 @@ declare type ConfigStateBoth = {
      * @default 'TILE'
      */
     layout: Layout;
+    /**
+     * The corner where the small picture-in-picture tile starts when `layout`
+     * is `'SPOTLIGHT'`: `'TOP_LEFT'`, `'TOP_RIGHT'`, `'BOTTOM_LEFT'` or
+     * `'BOTTOM_RIGHT'`. When `enableSpotlightDrag` is on, the user can still
+     * drag the tile, and it snaps to the nearest corner when released.
+     *
+     * @default 'BOTTOM_RIGHT'
+     */
+    spotlightTilePosition: SpotlightTilePosition;
     /**
      * Which camera to use when the call starts: `'FRONT'` (selfie) or `'REAR'`
      * (back). Primarily relevant on mobile devices with multiple cameras; the
@@ -1695,6 +1744,14 @@ declare type ConfigStateBoth = {
      * @default true
      */
     hideNetworkIndicator: boolean;
+    /**
+     * Hides the label shown on every participant's video tile: the pill with
+     * the participant's name and their mic / speaking / raised-hand /
+     * screen-share icon. The participant list is unaffected.
+     *
+     * @default false
+     */
+    hideParticipantLabel: boolean;
     /**
      * Hides the "recording in progress" badge shown while the session is being
      * recorded. The recording itself is unaffected.
@@ -1985,6 +2042,7 @@ declare const EVENT_LISTENER_METHODS: {
         readonly onStreamingStopped: "onStreamingStopped";
         readonly onScreenShareStarted: "onScreenShareStarted";
         readonly onScreenShareStopped: "onScreenShareStopped";
+        readonly onCallSwitchedToVideo: "onCallSwitchedToVideo";
     };
     readonly ParticipantEventsListner: {
         readonly onParticipantConnected: "onParticipantConnected";
@@ -2257,6 +2315,7 @@ declare type InternalEvents = {
     [INTERNAL_EVENTS.notification]: (payload: {
         message: string;
         type: NotificationType;
+        icon?: NotificationIcon;
         duration?: number;
         position?: 'top' | 'bottom';
         action?: {
@@ -2340,6 +2399,7 @@ declare interface LoginListener {
 }
 
 declare class MainVideoContainerSetting {
+    private nameLabel;
     /**
      *
      * @param {string} mainVideoAspectRatio
@@ -2364,9 +2424,11 @@ declare class MainVideoContainerSetting {
      * @param {string} backgroundColor
      * This method is used to set the position, visibility & background color of the name label.
      * By default the name label is visible in the `bottom-left` position with a background-color `rgba(27, 27, 27, 0.4)`
+     * Only `visibility` is still honoured (as the `hideParticipantLabel` session
+     * setting); the position and background color have no effect.
      * @returns
      */
-    setNameLabelParams(_position: (typeof CallSettings.POSITION)[keyof typeof CallSettings.POSITION], _visibility: boolean, _backgroundColor: string): void;
+    setNameLabelParams(_position: (typeof CallSettings.POSITION)[keyof typeof CallSettings.POSITION], visibility: boolean, _backgroundColor: string): void;
     /**
      *
      * @param {string} position
@@ -2392,6 +2454,9 @@ declare type MobileSDKEvents = SDKEvents & {
     onPictureInPictureLayoutEnabled: () => void;
     onPictureInPictureLayoutDisabled: () => void;
 };
+
+/** The leading icon of a notification. None when unset. */
+declare type NotificationIcon = 'check' | 'info' | 'video-off';
 
 declare type NotificationType = 'info' | 'success' | 'warning' | 'error';
 
@@ -2654,7 +2719,7 @@ declare type Participant_3 = CallParticipant;
 declare const ParticipantSchema: v.ObjectSchema<{
     readonly pid: v.StringSchema<undefined>;
     readonly name: v.StringSchema<undefined>;
-    readonly uid: v.StringSchema<undefined>;
+    readonly uid: v.OptionalSchema<v.StringSchema<undefined>, undefined>;
     readonly avatar: v.OptionalSchema<v.StringSchema<undefined>, undefined>;
 }, undefined>;
 
@@ -2898,12 +2963,14 @@ declare class SessionCore<TSettings extends object = object, TEvents extends Ses
     /**
      * Whether the SDK owns a live session: one being prepared (from the
      * moment `connect()` is called, before any token exists), prepared, being
-     * joined or joined — through a prepare or directly. `false` once the
-     * session ended, was cancelled or its prepare failed. Same name and
-     * meaning as the Android / iOS `CallSession`, and what backs
+     * joined or joined — through a prepare or directly — or reconnecting.
+     * `false` once the session ended, was cancelled or its prepare failed.
+     * Same name and meaning as the Android / iOS `CallSession`, and what backs
      * `CometChatCalls.getActiveSession()`.
      */
     isSessionActive(): boolean;
+    /** A session is live in the core: commands and the roster apply to it. */
+    private isLive;
     /**
      * The current state of the session: the core session state, `idle` when
      * no session is live.
@@ -3104,9 +3171,9 @@ declare class SessionMethodsCore {
      * Retrieves the current list of remote participants in the call session —
      * the same roster the `onParticipantListChanged` listener receives (both go
      * through one helper, so they can never disagree). The local user is not in
-     * it, and neither is anyone whose identity is not known yet: participants
-     * without a `uid` — recorder / transcriber bots, and remotes whose
-     * `user-info` has not landed — are left out
+     * it, and neither are the recorder and transcriber bots. A participant's
+     * `uid` is `undefined` until its `user-info` arrives, and stays so for a
+     * remote on an older SDK, which never sends one
      * (design-docs/GET_PARTICIPANTS_DESIGN.md D1, D8).
      *
      * The array is a snapshot: it is safe to sort / mutate, and it does not
@@ -3134,6 +3201,36 @@ declare class SessionMethodsCore {
      * Switches between the front and rear camera.
      */
     static switchCamera(): void;
+    /**
+     * Asks the other person in a voice peer call to switch to video, as the
+     * SDK's camera button does. Use it from the host app's own button.
+     *
+     * By default it opens the SDK's confirm step with the camera preview, and
+     * the person sends the request from there. With `skipConfirmation: true`
+     * it sends the request at once and shows the waiting state. With
+     * `switchToVideoVersion: 'v1'` there is no confirm step, so it always
+     * sends at once.
+     *
+     * It acts only when all of these hold, checked in order:
+     * 1. A session is live (session object only).
+     * 2. The call is a voice peer call (`isPeerCall: true`, `sessionType:
+     *    VOICE`, not headless) with `hideSwitchToVideoCallButton: false`.
+     * 3. The conference is joined.
+     * 4. There is one other participant, and their SDK supports the switch.
+     * 5. No switch is open or done.
+     *
+     * Otherwise it does nothing. A build that keeps console output logs one
+     * `console.warn` `requestSwitchToVideo() ignored: <reason>.`; the
+     * published builds strip it. It works while `hideToggleVideoButton` or
+     * `hideControlPanel` hides the SDK button.
+     *
+     * The switch opens the camera, so the browser or the OS asks for camera
+     * permission. An iOS app needs `NSCameraUsageDescription` in its
+     * Info.plist, even for a call that starts as voice.
+     * @param options - `skipConfirmation` sends at once. Defaults to `false`.
+     *   V1 ignores it.
+     */
+    static requestSwitchToVideo(options?: SwitchToVideoRequestOptions): void;
     /**
      * Sets the layout type for the call.
      * @param layout - The type of layout to set (tile, sidebar or spotlight).
@@ -3208,7 +3305,7 @@ declare class SessionMethodsCore {
      */
     static hideParticipantList(): void;
     /**
-     * @deprecated switchToVideoCall is deprecated and not supported.
+     * @deprecated use requestSwitchToVideo() instead
      */
     static switchToVideoCall(): void;
     /**
@@ -3251,8 +3348,34 @@ declare type SessionState = Exclude<SessionPhase, 'left'>;
 
 declare type SessionType = ValueOf<typeof SESSION_TYPE>;
 
+declare const SPOTLIGHT_TILE_POSITION: {
+    readonly TOP_LEFT: "TOP_LEFT";
+    readonly TOP_RIGHT: "TOP_RIGHT";
+    readonly BOTTOM_LEFT: "BOTTOM_LEFT";
+    readonly BOTTOM_RIGHT: "BOTTOM_RIGHT";
+};
+
+declare type SpotlightTilePosition = ValueOf<typeof SPOTLIGHT_TILE_POSITION>;
+
 /** Same values as the Chat SDK's `CometChat.StorageMode`. */
 declare type StorageMode = 'local' | 'session';
+
+declare const SWITCH_TO_VIDEO_VERSION: {
+    readonly V1: "v1";
+    readonly V2: "v2";
+};
+
+export declare type SwitchToVideoRequestOptions = {
+    /**
+     * Sends the request at once, without the SDK's confirm step. V1
+     * (`switchToVideoVersion: 'v1'`) has no confirm step, so it always sends
+     * at once.
+     * @default false
+     */
+    skipConfirmation?: boolean;
+};
+
+declare type SwitchToVideoVersion = ValueOf<typeof SWITCH_TO_VIDEO_VERSION>;
 
 declare type TColor = _TColor | Omit<string, _TColor>;
 

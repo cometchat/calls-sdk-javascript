@@ -41,7 +41,7 @@ function saveCredentials(credentials: AppCredentials) {
 }
 
 class AppStore {
-  version = '5.1.1';
+  version = '5.2.0';
   credentials: AppCredentials = $state(loadCredentials());
   user: User | null = $state(null);
 
