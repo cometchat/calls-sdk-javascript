@@ -4,6 +4,25 @@ All notable changes to the CometChat Calls SDK for JavaScript are documented her
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Released versions are published to npm as [`@cometchat/calls-sdk-javascript`](https://www.npmjs.com/package/@cometchat/calls-sdk-javascript).
 
+## 5.1.1 — 2026-11-25
+
+### Added
+
+- **Screen share audio.** When the user shares a tab or the system with audio, the audio is mixed into their microphone audio, so every participant and the recording hear it. Desktop Chromium browsers only (Chrome, Edge, Opera, Brave); other browsers share the screen without audio. Turn it off with the `enableScreenShareAudio` session setting (default `true`), check support with `CometChatCalls.isScreenShareAudioSupported()`, and listen for `onScreenShareAudioStarted` and `onScreenShareAudioStopped`.
+- **`storageMode` app setting** (`'local'` or `'session'`), matching the Chat SDK's `CometChat.StorageMode`. When it is not set, the SDK detects the mode from the Chat SDK's data. Set it when the app switches storage modes in one tab, or uses the Calls SDK before `CometChat.init()` in session mode.
+
+### Changed
+
+- The call screen warns the user when their audio can't reach the call: the connection to the media server is up, but its encryption handshake doesn't finish (often a firewall or VPN). The other participants are told too, and the SDK retries the media connection up to twice per call.
+- Camera tiles show why a remote video is paused: your low bandwidth, the other participant's poor connection, or a poor connection.
+- In-call labels, titles and placeholders that were still hardcoded in English now follow the configured locale.
+
+### Fixed
+
+- `init()` now reads the logged-in user saved by the Chat SDK correctly, including in session storage mode. Previously the SDK could log the user out and back in, or pick up a stale user from local storage. `logout()` removes the Calls login from every storage it was saved in.
+- A moderator mute or video pause that arrives before the participant's microphone or camera has started is no longer lost. The participant stays muted, and `onParticipantAudioMuted` / `onParticipantVideoPaused` fire once.
+- `initiateCall(...)` to a user always starts a peer call, so the call ends for both participants when either one leaves.
+
 ## 5.1.0 — 2026-10-28
 
 ### Added

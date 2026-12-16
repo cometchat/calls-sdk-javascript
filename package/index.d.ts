@@ -83,6 +83,13 @@ declare const CallAppSettingsSchema: v.ObjectSchema<{
     readonly adminHost: v.OptionalSchema<v.StringSchema<undefined>, undefined>;
     readonly clientHost: v.OptionalSchema<v.StringSchema<undefined>, undefined>;
     readonly host: v.OptionalSchema<v.StringSchema<undefined>, undefined>;
+    /**
+     * Where the Chat SDK keeps its logged-in user: `'local'` or `'session'`, as
+     * `CometChat.StorageMode`. Unset or `null`: detected from the Chat SDK's
+     * data in sessionStorage. Set it when the app switches storage modes in one
+     * tab, or uses the Calls SDK before `CometChat.init()` in session mode.
+     */
+    readonly storageMode: v.OptionalSchema<v.NullableSchema<v.PicklistSchema<["local", "session"], undefined>, undefined>, undefined>;
 }, undefined>;
 
 declare const CallConstants: {
@@ -1139,7 +1146,10 @@ declare interface CometChatAPIException extends Error {
 }
 
 export declare class CometChatCalls extends SessionMethods {
-    private static loggedInUser;
+    private static callsUser;
+    private static callsUserStorage;
+    private static chatUser;
+    private static lastSeenUid;
     private static isInitialized;
     private static loginInProgress;
     private static appSettings;
@@ -1201,6 +1211,8 @@ export declare class CometChatCalls extends SessionMethods {
      * Shared tail of {@link init} / {@link initFromSettings}. Both entry points validate
      */
     private static finalizeInit;
+    private static resolveUser;
+    private static withUserDefaults;
     /**
      * Initializes the CometChat Calls SDK from a `cometchat-settings.json` object.
      * Parallels the Chat SDK's `initFromSettings` (file-based init for skills-driven
@@ -1222,6 +1234,11 @@ export declare class CometChatCalls extends SessionMethods {
     }>;
     static login(uid: string, authKey?: string): Promise<User_2>;
     static loginWithAuthToken(authToken: string): Promise<User_2>;
+    /**
+     * Logs out the user logged in with `login()` / `loginWithAuthToken()`. A
+     * user logged in through the Chat SDK stays logged in: log it out with the
+     * Chat SDK.
+     */
     static logout(): Promise<string>;
     static getLoggedInUser(): User_2 | null;
     static getUserAuthToken(): string | null;
@@ -1323,11 +1340,11 @@ export declare class CometChatCalls extends SessionMethods {
     private static loginWithUID;
     private static authenticateWithToken;
     private static logoutInternal;
+    private static retireLegacyUser;
+    private static deleteMe;
     private static callGenerateTokenAPI;
     private static callVerifyTokenAPI;
-    private static saveUser;
-    private static getSavedUser;
-    private static clearSavedUser;
+    private static setCallsUser;
     private static generateDeviceId;
     private static createError;
     private static notifyLoginSuccess;
@@ -1517,6 +1534,7 @@ declare interface CometChatSettings {
         adminHost?: string | null;
         clientHost?: string | null;
         host?: string | null;
+        storageMode?: StorageMode | null;
     };
     chatSDK?: Record<string, unknown>;
     uiKit?: Record<string, unknown>;
@@ -1865,6 +1883,16 @@ declare type ConfigStateWeb = {
      */
     hideScreenSharingButton: boolean;
     /**
+     * Lets the user share tab or system audio with their screen share. The
+     * audio is mixed into their microphone audio so every participant hears
+     * it. Desktop Chromium browsers only (Chrome, Edge, Opera, Brave); other
+     * browsers share the screen without audio. Set to `false` to never share
+     * screen audio.
+     *
+     * @default true
+     */
+    enableScreenShareAudio: boolean;
+    /**
      * Hides the virtual-background button from the call controls, preventing the
      * user from blurring or replacing their camera background from within the
      * SDK UI.
@@ -2158,6 +2186,9 @@ export declare interface InitiateCallOptions {
      * Settings for the session that is prepared once the call is created.
      * Frozen at prepare — this is the only configuration point of the
      * returned `session` (see `CometChatCalls.connect`).
+     *
+     * `isPeerCall` is forced to `true` for a call to a user (`receiverType:
+     * 'user'`), whatever is passed here; a group call uses it as passed.
      */
     sessionSettings?: SessionSettings;
 }
@@ -2950,6 +2981,13 @@ declare type SessionEventMap = {
 declare class SessionMethods extends SessionMethodsCore {
     static startScreenSharing(): void;
     static stopScreenSharing(): void;
+    /**
+     * Whether this browser can share audio with a screen share: `true` on
+     * desktop Chromium browsers. When it is, the screen picker offers tab audio
+     * (and system audio on Windows and ChromeOS), mixed into the user's
+     * microphone audio. See the `enableScreenShareAudio` session setting.
+     */
+    static isScreenShareAudioSupported(): boolean;
     static showSettingsDialog(): void;
     static hideSettingsDialog(): void;
     static showVirtualBackgroundDialog(): void;
@@ -3212,6 +3250,9 @@ export declare type SessionSettings = Partial<ConfigStateWeb & ConfigStateBoth>;
 declare type SessionState = Exclude<SessionPhase, 'left'>;
 
 declare type SessionType = ValueOf<typeof SESSION_TYPE>;
+
+/** Same values as the Chat SDK's `CometChat.StorageMode`. */
+declare type StorageMode = 'local' | 'session';
 
 declare type TColor = _TColor | Omit<string, _TColor>;
 
@@ -3669,6 +3710,35 @@ declare type WebSDKEvents = SDKEvents & {
      * and resets the background to none.
      */
     onVirtualBackgroundFailed: (payload: VirtualBackgroundFailure) => void;
+    /**
+     * Fired when the local user starts sharing tab or system audio with their
+     * screen share. The audio is mixed into their microphone audio.
+     */
+    onScreenShareAudioStarted: () => void;
+    /** Fired when the local user stops sharing screen audio. */
+    onScreenShareAudioStopped: () => void;
 };
 
 export { }
+
+
+declare global {
+    interface Window {
+        CometChatCalls?: typeof CometChatCalls;
+    }
+}
+
+
+declare global {
+    interface Window {
+        JitsiMeetJS: IJitsiMeetJS;
+        APP: {
+            conference: {
+                _room?: any;
+                getConnectionState: () => string | undefined;
+                getStats: () => any;
+            };
+            connection?: any;
+        };
+    }
+}
